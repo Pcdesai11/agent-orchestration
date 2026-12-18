@@ -73,13 +73,17 @@ def health() -> dict:
         checks["memory"] = get_memory_store().ping()
     except Exception as exc:  # noqa: BLE001
         checks["memory_error"] = str(exc)
-    try:
-        import redis
+    if settings.celery_eager:
+        checks["redis"] = True
+        checks["queue"] = "in-process"
+    else:
+        try:
+            import redis
 
-        client = redis.Redis.from_url(settings.redis_url)
-        checks["redis"] = bool(client.ping())
-    except Exception as exc:  # noqa: BLE001
-        checks["redis_error"] = str(exc)
+            client = redis.Redis.from_url(settings.redis_url)
+            checks["redis"] = bool(client.ping())
+        except Exception as exc:  # noqa: BLE001
+            checks["redis_error"] = str(exc)
     status = "ok" if checks["database"] and checks["memory"] else "degraded"
     return {
         "status": status,

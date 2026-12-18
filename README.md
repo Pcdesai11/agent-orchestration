@@ -49,7 +49,7 @@ Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env` for live models.
 Python 3.12, PostgreSQL, and Redis are required for the full stack. Chroma runs embedded unless `CHROMA_MODE=http`.
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-full.txt
 cp .env.example .env
 python scripts/seed_memory.py
 cd web && npm install && npm run build && cd ..
@@ -60,6 +60,10 @@ celery -A app.queue.celery_app.celery_app worker --loglevel=INFO --pool=solo
 The built desk is served by the API at http://localhost:8000. For UI work, `npm run dev` in `web/` starts Vite on port 5173 and proxies API calls to port 8000.
 
 The earlier Streamlit desk is still in `app/ui/streamlit_app.py` if you want it.
+
+## Vercel demo
+
+`requirements.txt` is the slim set Vercel installs. It stays under the function bundle limit. On Vercel the desk uses SQLite and a local vector file under `/tmp`, and it runs each task in the request because there is no Celery worker. That demo store is per instance and is cleared when the instance is recycled. The full stack still uses PostgreSQL, Redis, Celery, and ChromaDB through `requirements-full.txt`.
 
 On one machine without a worker, set `CELERY_EAGER=true` and start only the API and the desk.
 
@@ -81,7 +85,7 @@ python -m app.cli "Draft a launch brief for the Northline campus pilot."
 python -m pytest
 ```
 
-Tests use the offline provider, SQLite, and a temporary Chroma directory. They cover tool safety, supervisor delegation, memory recall, escalation, resume, rejection, and the HTTP API.
+Install `requirements-full.txt` before running tests. They use the offline provider, SQLite, and a temporary Chroma directory. They cover tool safety, supervisor delegation, memory recall, escalation, resume, rejection, and the HTTP API.
 
 ## Layout
 

@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,6 +21,10 @@ def _make_engine():
         kwargs["connect_args"] = {"check_same_thread": False}
         if ":memory:" in url:
             kwargs["poolclass"] = StaticPool
+        else:
+            db_path = url.split("sqlite:///")[-1]
+            if db_path:
+                Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     return create_engine(url, **kwargs)
 
 

@@ -13,6 +13,9 @@ venv/
 data/
 *.db
 chroma/
+dump.rdb
+.vercel
+public
 
 # Node
 node_modules/

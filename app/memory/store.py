@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import math
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -13,15 +16,72 @@ from app.memory.embeddings import build_embedder
 _store: "MemoryStore | None" = None
 
 
+class LocalCollection:
+    """File-backed vectors for hosts that cannot install ChromaDB."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._rows: dict[str, dict[str, Any]] = {}
+        if self.path.exists():
+            self._rows = json.loads(self.path.read_text(encoding="utf-8"))
+
+    def _save(self) -> None:
+        self.path.write_text(json.dumps(self._rows), encoding="utf-8")
+
+    def count(self) -> int:
+        return len(self._rows)
+
+    def upsert(
+        self,
+        ids: list[str],
+        documents: list[str],
+        embeddings: list[list[float]],
+        metadatas: list[dict[str, Any]],
+    ) -> None:
+        for index, record_id in enumerate(ids):
+            self._rows[record_id] = {
+                "document": documents[index],
+                "embedding": embeddings[index],
+                "metadata": metadatas[index],
+            }
+        self._save()
+
+    def query(self, query_embeddings: list[list[float]], n_results: int) -> dict[str, list]:
+        query = query_embeddings[0]
+        scored: list[tuple[float, str, dict[str, Any]]] = []
+        for record_id, row in self._rows.items():
+            scored.append((_cosine_distance(query, row["embedding"]), record_id, row))
+        scored.sort(key=lambda item: item[0])
+        top = scored[:n_results]
+        return {
+            "ids": [[item[1] for item in top]],
+            "documents": [[item[2]["document"] for item in top]],
+            "metadatas": [[item[2]["metadata"] for item in top]],
+            "distances": [[item[0] for item in top]],
+        }
+
+
+def _cosine_distance(left: list[float], right: list[float]) -> float:
+    dot = sum(a * b for a, b in zip(left, right))
+    left_norm = math.sqrt(sum(value * value for value in left)) or 1.0
+    right_norm = math.sqrt(sum(value * value for value in right)) or 1.0
+    return 1.0 - (dot / (left_norm * right_norm))
+
+
 class MemoryStore:
     def __init__(self) -> None:
         self._embedder = build_embedder()
         self._collection = self._open_collection()
 
     def _open_collection(self):
+        settings = get_settings()
+        if settings.chroma_mode == "local":
+            settings.data_dir.mkdir(parents=True, exist_ok=True)
+            return LocalCollection(Path(settings.chroma_path) / "vectors.json")
+
         import chromadb
 
-        settings = get_settings()
         if settings.chroma_mode == "http":
             client = chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port)
         else:
