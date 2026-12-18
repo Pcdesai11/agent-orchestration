@@ -12,6 +12,7 @@ export default defineConfig({
       "/tasks": api,
       "/memory": api,
       "/escalations": api,
+      "/desk": api,
     },
   },
 });

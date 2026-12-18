@@ -32,6 +32,13 @@ class LocalCollection:
     def count(self) -> int:
         return len(self._rows)
 
+    def export_rows(self) -> dict[str, dict[str, Any]]:
+        return self._rows
+
+    def replace_rows(self, rows: dict[str, dict[str, Any]]) -> None:
+        self._rows = rows
+        self._save()
+
     def upsert(
         self,
         ids: list[str],
@@ -171,6 +178,15 @@ class MemoryStore:
     def ping(self) -> bool:
         self._collection.count()
         return True
+
+    def export_vectors(self) -> dict[str, Any]:
+        if isinstance(self._collection, LocalCollection):
+            return self._collection.export_rows()
+        return {}
+
+    def import_vectors(self, rows: dict[str, Any]) -> None:
+        if isinstance(self._collection, LocalCollection):
+            self._collection.replace_rows(rows or {})
 
 
 def get_memory_store() -> MemoryStore:

@@ -39,7 +39,7 @@ class Settings(BaseSettings):
         if not os.getenv("VERCEL"):
             return self
         if "localhost" in self.database_url:
-            self.database_url = "sqlite:////tmp/northline.db"
+            self.database_url = "sqlite:///:memory:"
         if self.storage_dir in {"./data", "data"}:
             self.storage_dir = "/tmp/northline"
         if self.chroma_path.startswith("./data") or self.chroma_path.startswith("data/"):
