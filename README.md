@@ -63,7 +63,7 @@ The earlier Streamlit desk is still in `app/ui/streamlit_app.py` if you want it.
 
 ## Vercel demo
 
-`requirements.txt` is the slim set Vercel installs. It stays under the function bundle limit. On Vercel the desk uses SQLite and a local vector file under `/tmp`, and it runs each task in the request because there is no Celery worker. That demo store is per instance and is cleared when the instance is recycled. The full stack still uses PostgreSQL, Redis, Celery, and ChromaDB through `requirements-full.txt`.
+`requirements.txt` is the slim set Vercel installs. It stays under the function size and file-count limits, so the live model clients are installed from `requirements-full.txt` instead. On Vercel the desk uses the offline provider, SQLite, and a local vector file under `/tmp`, and it runs each task in the request because there is no Celery worker. That demo store is per instance and is cleared when the instance is recycled. The full stack still uses PostgreSQL, Redis, Celery, ChromaDB, OpenAI, and Anthropic.
 
 On one machine without a worker, set `CELERY_EAGER=true` and start only the API and the desk.
 
