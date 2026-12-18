@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
-
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.schemas import EscalationDecision, MemoryCreate, MemorySearch, TaskCreate
@@ -173,6 +174,22 @@ def resolve_escalation(escalation_id: str, body: EscalationDecision) -> dict:
         task = session.get(Task, task_id)
         row = session.get(Escalation, escalation_id)
         return {"task": _task_payload(task), "escalation": _escalation_payload(row)}
+
+
+WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+@app.get("/{full_path:path}")
+def spa(full_path: str):
+    if not WEB_DIST.exists():
+        raise HTTPException(404, "Desk UI has not been built")
+    candidate = (WEB_DIST / full_path).resolve()
+    if full_path and candidate.is_file() and WEB_DIST.resolve() in candidate.parents:
+        return FileResponse(candidate)
+    index = WEB_DIST / "index.html"
+    if index.exists():
+        return FileResponse(index)
+    raise HTTPException(404, "Desk UI has not been built")
 
 
 def _escalation_payload(row: Escalation) -> dict:
