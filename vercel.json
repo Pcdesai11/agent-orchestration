@@ -4,7 +4,7 @@
     "app/main.py": {
       "maxDuration": 60,
       "includeFiles": "web/dist/**",
-      "excludeFiles": "{tests/**,web/node_modules/**,web/src/**,data/**,agent-tools/**,scripts/**,.git/**}"
+      "excludeFiles": "{tests/**,web/node_modules/**,web/src/**,data/**,agent-tools/**,scripts/**,.git/**,.env,.env.*,dump.rdb,.pytest_cache/**}"
     }
   }
 }
