@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
 
 const NAV = [
-  { id: "command", label: "Command", hint: "Start a run" },
-  { id: "runs", label: "Runs", hint: "History and traces" },
-  { id: "memory", label: "Memory", hint: "What the desk kept" },
-  { id: "escalations", label: "Escalations", hint: "Waiting on a person" },
+  { id: "command", label: "Command", title: "Give the desk a job.", lede: "The supervisor routes each request through research, analysis, writing, and review. Anything that leaves the desk waits for a person." },
+  { id: "runs", label: "Runs", title: "Recent runs", lede: "Open a request to read the agent trace and the final answer." },
+  { id: "memory", label: "Memory", title: "Memory", lede: "Search what the desk kept, then read the records written after each run." },
+  { id: "escalations", label: "Escalations", title: "Escalations", lede: "Risky requests pause here until a person approves, revises, or rejects them." },
 ];
 
 const SCENARIOS = [
@@ -76,33 +76,36 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  const current = NAV.find((item) => item.id === page) || NAV[0];
+
   return (
     <div className="shell">
-      <aside className="rail">
-        <div className="brand">
-          <span className="mark">N</span>
-          <div>
-            <strong>Northline</strong>
-            <span>Operations desk</span>
-          </div>
+      <header className="navbar">
+        <div className="navbar-inner">
+          <button className="brand" onClick={() => setPage("command")}>
+            Northline<span>.</span>
+          </button>
+          <nav>
+            {NAV.map((item) => (
+              <button
+                key={item.id}
+                className={page === item.id ? "nav-item active" : "nav-item"}
+                onClick={() => setPage(item.id)}
+              >
+                {item.label}
+                {item.id === "escalations" && openCount > 0 ? <em>{openCount}</em> : null}
+              </button>
+            ))}
+          </nav>
         </div>
-        <nav>
-          {NAV.map((item) => (
-            <button
-              key={item.id}
-              className={page === item.id ? "nav-item active" : "nav-item"}
-              onClick={() => setPage(item.id)}
-            >
-              <span>{item.label}</span>
-              <small>{item.hint}</small>
-              {item.id === "escalations" && openCount > 0 ? <em>{openCount}</em> : null}
-            </button>
-          ))}
-        </nav>
-        <div className="rail-foot">
-          <HealthPills health={health} error={healthError} />
+      </header>
+
+      <section className="hero">
+        <div className="hero-inner">
+          <h1>{current.title}</h1>
+          <p>{current.lede}</p>
         </div>
-      </aside>
+      </section>
 
       <main className="stage">
         {healthError ? (
@@ -113,6 +116,10 @@ export default function App() {
         {page === "memory" ? <MemoryPage /> : null}
         {page === "escalations" ? <EscalationsPage onChanged={refreshShell} /> : null}
       </main>
+
+      <footer className="site-foot">
+        <HealthPills health={health} error={healthError} />
+      </footer>
     </div>
   );
 }
@@ -191,11 +198,6 @@ function CommandPage({ onChanged }) {
     <section className="command-grid">
       <div className="panel composer">
         <p className="eyebrow">New request</p>
-        <h1>Give the desk a job.</h1>
-        <p className="lede">
-          The supervisor routes the request through research, analysis, writing, and review.
-          Anything that leaves the desk waits for a person.
-        </p>
         <div className="chips">
           {SCENARIOS.map((scenario) => (
             <button
@@ -340,7 +342,6 @@ function RunsPage({ tasks }) {
     <section className="split">
       <div className="panel">
         <p className="eyebrow">History</p>
-        <h1>Recent runs</h1>
         <div className="run-list">
           {tasks.length === 0 ? <p className="muted">No runs yet.</p> : null}
           {tasks.map((task) => (
@@ -386,8 +387,6 @@ function MemoryPage() {
     <section className="stack">
       <div className="panel">
         <p className="eyebrow">Recall</p>
-        <h1>Memory</h1>
-        <p className="lede">Search the vector store, then read the records the desk wrote after each run.</p>
         <div className="search-row">
           <input value={query} onChange={(event) => setQuery(event.target.value)} />
           <button className="primary" onClick={search}>Search</button>
@@ -421,12 +420,14 @@ function MemoryPage() {
 
 function EscalationsPage({ onChanged }) {
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [notes, setNotes] = useState({});
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
 
   async function load() {
     setItems(await api.listEscalations("open"));
+    setLoaded(true);
   }
 
   useEffect(() => {
@@ -451,13 +452,12 @@ function EscalationsPage({ onChanged }) {
     <section className="stack">
       <div className="panel">
         <p className="eyebrow">Human gate</p>
-        <h1>Escalations</h1>
         <p className="lede">
-          These runs stopped before an external or irreversible action. Approving records the decision.
-          The desk still does not send, publish, or delete anything on its own.
+          Approving records the decision. The desk still does not send, publish, or delete anything on its own.
         </p>
         {error ? <p className="form-error">{error}</p> : null}
-        {items.length === 0 ? (
+        {!loaded ? <p className="muted">Loading the queue…</p> : null}
+        {loaded && items.length === 0 ? (
           <div className="empty compact">
             <h2>Nothing is waiting.</h2>
             <p>Risky requests will pause here until someone decides.</p>
