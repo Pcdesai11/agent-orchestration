@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import os
+import threading
 import uuid
-
 from contextlib import asynccontextmanager
+from pathlib import Path
+
+from pydantic import BaseModel
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.schemas import EscalationDecision, MemoryCreate, MemorySearch, TaskCreate
 from app.config import get_settings
 from app.db.models import Escalation, RunEvent, Task, utcnow
 from app.db.session import init_db, session_scope
+from app.demo_state import export_state, import_state
 from app.memory.store import get_memory_store
 from app.orchestration.runner import execute_task, resume_task
 from app.queue.tasks import execute_task_job, resume_task_job
@@ -72,17 +78,22 @@ def health() -> dict:
         checks["memory"] = get_memory_store().ping()
     except Exception as exc:  # noqa: BLE001
         checks["memory_error"] = str(exc)
-    try:
-        import redis
+    if settings.celery_eager:
+        checks["redis"] = True
+        checks["queue"] = "in-process"
+    else:
+        try:
+            import redis
 
-        client = redis.Redis.from_url(settings.redis_url)
-        checks["redis"] = bool(client.ping())
-    except Exception as exc:  # noqa: BLE001
-        checks["redis_error"] = str(exc)
+            client = redis.Redis.from_url(settings.redis_url)
+            checks["redis"] = bool(client.ping())
+        except Exception as exc:  # noqa: BLE001
+            checks["redis_error"] = str(exc)
     status = "ok" if checks["database"] and checks["memory"] else "degraded"
     return {
         "status": status,
         "llm_mode": settings.resolved_llm_mode(),
+        "persistence": "browser" if os.getenv("VERCEL") else "server",
         "checks": checks,
     }
 
@@ -173,6 +184,74 @@ def resolve_escalation(escalation_id: str, body: EscalationDecision) -> dict:
         task = session.get(Task, task_id)
         row = session.get(Escalation, escalation_id)
         return {"task": _task_payload(task), "escalation": _escalation_payload(row)}
+
+
+_DESK_LOCK = threading.Lock()
+
+
+class DeskCall(BaseModel):
+    path: str
+    method: str = "GET"
+    body: dict | None = None
+    state: dict | None = None
+
+
+@app.post("/desk")
+def desk(call: DeskCall) -> dict:
+    """Run one desk request against state the browser sends back.
+
+    Vercel instances do not share SQLite or checkpoints, so the page keeps the
+    latest snapshot and returns it on the next call.
+    """
+    with _DESK_LOCK:
+        import_state(call.state)
+        result = _dispatch_desk(call)
+        return {"result": result, "state": export_state()}
+
+
+def _dispatch_desk(call: DeskCall):
+    path = call.path.split("?", 1)[0]
+    method = call.method.upper()
+    body = call.body or {}
+    if method == "GET" and path == "/health":
+        return health()
+    if method == "GET" and path == "/tasks":
+        return list_tasks()
+    if method == "GET" and path.startswith("/tasks/"):
+        return get_task(path.removeprefix("/tasks/"))
+    if method == "POST" and path == "/tasks":
+        return create_task(TaskCreate(**body))
+    if method == "GET" and path == "/memory":
+        return list_memory()
+    if method == "POST" and path == "/memory":
+        return create_memory(MemoryCreate(**body))
+    if method == "POST" and path == "/memory/search":
+        return search_memory(MemorySearch(**body))
+    if method == "GET" and path == "/escalations":
+        status = "open"
+        if "status=" in call.path:
+            status = call.path.split("status=", 1)[1]
+        return list_escalations(status or None)
+    if method == "POST" and path.startswith("/escalations/") and path.endswith("/resolve"):
+        escalation_id = path.removeprefix("/escalations/").removesuffix("/resolve")
+        return resolve_escalation(escalation_id, EscalationDecision(**body))
+    raise HTTPException(404, "Unknown desk request")
+
+
+WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+@app.get("/{full_path:path}")
+def spa(full_path: str):
+    if not WEB_DIST.exists():
+        raise HTTPException(404, "Desk UI has not been built")
+    candidate = (WEB_DIST / full_path).resolve()
+    if full_path and candidate.is_file() and WEB_DIST.resolve() in candidate.parents:
+        return FileResponse(candidate)
+    index = WEB_DIST / "index.html"
+    if index.exists():
+        return FileResponse(index)
+    raise HTTPException(404, "Desk UI has not been built")
 
 
 def _escalation_payload(row: Escalation) -> dict:

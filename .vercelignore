@@ -1,0 +1,12 @@
+.git
+.vercel
+.venv
+data
+agent-tools
+tests
+web/node_modules
+**/__pycache__
+*.pyc
+.env
+dump.rdb
+scripts/verify_ui.py

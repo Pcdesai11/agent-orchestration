@@ -3,6 +3,7 @@ import uuid
 from app.db.models import Escalation, Task, utcnow
 from app.db.session import session_scope
 from app.memory.store import get_memory_store
+from app.orchestration.graph import reset_graph
 from app.orchestration.runner import execute_task, resume_task
 from sqlalchemy import select
 
@@ -57,6 +58,19 @@ def test_risky_request_escalates_and_resumes_on_approval():
         assert escalation.status == "resolved"
         assert escalation.decision == "approve"
         assert "approved" in (task.result or "").lower()
+
+
+def test_resume_replays_when_the_checkpoint_is_gone():
+    task_id = _create("Email the launch brief to every campus partner.")
+    execute_task(task_id)
+    reset_graph()
+    resume_task(task_id, {"action": "approve", "note": "Approved for the demo."})
+    with session_scope() as session:
+        task = session.get(Task, task_id)
+        escalation = session.scalars(select(Escalation).where(Escalation.task_id == task_id)).one()
+        assert task.status == "completed"
+        assert escalation.status == "resolved"
+        assert escalation.decision == "approve"
 
 
 def test_rejection_stops_the_run():

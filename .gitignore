@@ -13,11 +13,15 @@ venv/
 data/
 *.db
 chroma/
+dump.rdb
+.vercel
+public
 
 # Node
 node_modules/
 .next/
 dist/
+web/dist/
 
 # OS / editor
 .DS_Store

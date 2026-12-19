@@ -12,14 +12,14 @@ Most agent demos are a single loop with a prompt. This one separates routing, sp
 4. PostgreSQL stores tasks, run events, escalations, and memory records. ChromaDB stores vectors for semantic recall.
 5. If the request would email people, publish, delete, spend, or commit the university, the graph interrupts and opens an escalation.
 6. A person approves, rejects, or asks for a revision. The same checkpointed run resumes.
-7. The Streamlit desk shows the live timeline, memory, and the escalation queue.
+7. The desk shows the live timeline, memory, and the escalation queue.
 
 OpenAI and Anthropic are both wired in. The supervisor and reviewer prefer Anthropic when that key is present. Specialists prefer OpenAI. If neither key is set, a deterministic offline provider runs the same graph so the system can be demoed without a billable model call.
 
 ## Architecture
 
 ```text
-Streamlit desk
+Desk UI
     -> FastAPI
         -> Celery worker (Redis broker)
             -> LangGraph supervisor
@@ -39,8 +39,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- Desk: http://localhost:8501
-- API: http://localhost:8000/docs
+- Desk: http://localhost:8000
+- API docs: http://localhost:8000/docs
 
 Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env` for live models.
 
@@ -49,13 +49,21 @@ Add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env` for live models.
 Python 3.12, PostgreSQL, and Redis are required for the full stack. Chroma runs embedded unless `CHROMA_MODE=http`.
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-full.txt
 cp .env.example .env
 python scripts/seed_memory.py
+cd web && npm install && npm run build && cd ..
 uvicorn app.api.main:app --reload --port 8000
 celery -A app.queue.celery_app.celery_app worker --loglevel=INFO --pool=solo
-streamlit run app/ui/streamlit_app.py
 ```
+
+The built desk is served by the API at http://localhost:8000. For UI work, `npm run dev` in `web/` starts Vite on port 5173 and proxies API calls to port 8000.
+
+The earlier Streamlit desk is still in `app/ui/streamlit_app.py` if you want it.
+
+## Vercel demo
+
+`requirements.txt` is the slim set Vercel installs. It stays under the function size and file-count limits, so the live model clients are installed from `requirements-full.txt` instead. On Vercel the desk uses the offline provider and runs each task in the request because there is no Celery worker. Serverless instances do not share a database, so the page keeps the latest desk snapshot in the browser and sends it back on the next request. The full stack still uses PostgreSQL, Redis, Celery, ChromaDB, OpenAI, and Anthropic.
 
 On one machine without a worker, set `CELERY_EAGER=true` and start only the API and the desk.
 
@@ -77,7 +85,7 @@ python -m app.cli "Draft a launch brief for the Northline campus pilot."
 python -m pytest
 ```
 
-Tests use the offline provider, SQLite, and a temporary Chroma directory. They cover tool safety, supervisor delegation, memory recall, escalation, resume, rejection, and the HTTP API.
+Install `requirements-full.txt` before running tests. They use the offline provider, SQLite, and a temporary Chroma directory. They cover tool safety, supervisor delegation, memory recall, escalation, resume, rejection, and the HTTP API.
 
 ## Layout
 
